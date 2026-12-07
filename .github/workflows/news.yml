@@ -5,7 +5,7 @@ on:
     - cron: '7,22,37,52 * * * *'
   push:
     branches: [main]
-    paths: ['collect.py', 'sources.json', '.github/workflows/news.yml']
+    paths: ['collect.py', 'themes.py', 'sources.json', 'area-seed.json', 'test_*.py', '.github/workflows/news.yml']
 permissions:
   actions: read
   contents: read
@@ -35,6 +35,8 @@ jobs:
             404) rm -f previous.json ;;
             *) echo "Previous feed unavailable: HTTP $http"; exit 1 ;;
           esac
+      - name: Test conversation editions
+        run: python -m unittest discover -v
       - name: Collect official feeds
         run: python collect.py --previous previous.json
       - uses: actions/upload-pages-artifact@v3
