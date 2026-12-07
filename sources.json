@@ -232,12 +232,12 @@
     "feed": "https://www.pref.shizuoka.jp/news.rss"
   },
   {
-    "id": "pref-87",
+    "id": "city-87",
     "region": "近畿",
     "pref": "滋賀県",
-    "area": "滋賀県",
-    "source": "滋賀県公式",
-    "feed": "https://www.pref.shiga.lg.jp/file/rss/kensei_koho_e-shinbun_oshirase_index.rss"
+    "area": "大津市",
+    "source": "大津市公式",
+    "feed": "https://www.city.otsu.lg.jp/cgi-bin/feed.php?categoryNew=1&categoryNo=7&includeShortcut=1"
   },
   {
     "id": "pref-90",
@@ -256,12 +256,12 @@
     "feed": "https://web.pref.hyogo.lg.jp/topics.xml"
   },
   {
-    "id": "pref-100",
+    "id": "city-100",
     "region": "近畿",
     "pref": "奈良県",
-    "area": "奈良県",
-    "source": "奈良県公式",
-    "feed": "https://www.pref.nara.jp/services/rdf/rss10/16303.xml"
+    "area": "奈良市",
+    "source": "奈良市公式",
+    "feed": "https://www.city.nara.lg.jp/rss/10/list1.xml"
   },
   {
     "id": "pref-103",
@@ -336,20 +336,20 @@
     "feed": "https://www.pref.saga.lg.jp/new_list.xml"
   },
   {
-    "id": "pref-143",
+    "id": "city-143",
     "region": "九州",
     "pref": "長崎県",
-    "area": "長崎県",
-    "source": "長崎県公式",
-    "feed": "https://www.pref.nagasaki.jp/feed/index.xml"
+    "area": "長崎市",
+    "source": "長崎市公式",
+    "feed": "https://www.city.nagasaki.lg.jp/rss/10/list1.xml"
   },
   {
-    "id": "pref-146",
+    "id": "city-146",
     "region": "九州",
     "pref": "熊本県",
-    "area": "熊本県",
-    "source": "熊本県公式",
-    "feed": "https://www.pref.kumamoto.jp/rss/10/list3.xml"
+    "area": "熊本市",
+    "source": "熊本市公式",
+    "feed": "https://www.city.kumamoto.jp/new_list.xml"
   },
   {
     "id": "pref-149",
