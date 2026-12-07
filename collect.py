@@ -1,5 +1,6 @@
 """Build a compact, attributed event index from municipal RSS/Atom feeds."""
 import argparse
+from themes import select_themes, write_rss
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
@@ -17,10 +18,10 @@ JST = timezone(timedelta(hours=9))
 BASE = Path(__file__).resolve().parent
 # The public feed uses factual topic/venue labels written for ZIPANG.
 RULES = [
-    ("温泉・足湯", [("足湯","足湯"),("温泉","温泉"),("銭湯","銭湯"),("サウナ","サウナ")]),
-    ("歴史・文化", [("縄文","縄文"),("発掘","発掘調査"),("土器","土器"),("遺跡","遺跡"),("史跡","史跡"),("山城","山城"),("古写経","古写経"),("陶芸","陶芸"),("陶器","陶器"),("企画展","企画展示"),("特別展","特別展示"),("作品展","作品展示"),("博物館","博物館"),("美術展","美術展示"),("美術館","美術館")]),
-    ("自然・旬の味", [("紅葉","紅葉"),("もみじ","紅葉"),("桜","桜"),("野鳥","野鳥観察"),("バードウォッチ","野鳥観察"),("バードウォー","野鳥観察"),("里山","里山"),("朝市","朝市"),("収穫","収穫"),("味覚","旬の食"),("花植え","花植え"),("グルメ","地元の食")]),
-    ("祭り・おでかけ", [("花火","花火"),("祭り","祭り"),("まつり","まつり"),("音楽祭","音楽祭"),("ライトアップ","ライトアップ"),("フェスタ","地域フェスタ"),("体験イベント","体験イベント"),("ガイドツアー","ガイドツアー"),("散策","まち歩き"),("クルーズ","クルーズ"),("鉄道","鉄道"),("トレイン","鉄道"),("講座","講座")]),
+    ("温泉・足湯", [("露天風呂","露天風呂"),("足湯","足湯"),("温泉","温泉"),("銭湯","銭湯"),("サウナ","サウナ")]),
+    ("歴史・文化", [("伝統工芸","伝統工芸"),("文化財","文化財"),("古墳","古墳"),("写真展","写真展"),("縄文","縄文"),("発掘","発掘調査"),("土器","土器"),("遺跡","遺跡"),("史跡","史跡"),("山城","山城"),("古写経","古写経"),("陶芸","陶芸"),("陶器","陶器"),("企画展","企画展示"),("特別展","特別展示"),("作品展","作品展示"),("博物館","博物館"),("美術展","美術展示"),("美術館","美術館")]),
+    ("自然・旬の味", [("地酒","地酒"),("海産物","旬の魚"),("冬鳥","野鳥観察"),("いちご","いちご"),("苺","いちご"),("雪景色","雪景色"),("棚田","棚田"),("農産物直売","直売所"),("郷土料理","郷土料理"),("イルミネーション","ライトアップ"),("紅葉","紅葉"),("もみじ","紅葉"),("桜","桜"),("野鳥","野鳥観察"),("バードウォッチ","野鳥観察"),("バードウォー","野鳥観察"),("里山","里山"),("朝市","朝市"),("収穫","収穫"),("味覚","旬の食"),("花植え","花植え"),("グルメ","地元の食")]),
+    ("祭り・おでかけ", [("雪まつり","雪まつり"),("雪祭り","雪まつり"),("マルシェ","朝市"),("スタンプラリー","スタンプラリー"),("山開き","山開き"),("映画祭","映画祭"),("マラソン","マラソン"),("花火","花火"),("祭り","祭り"),("まつり","まつり"),("音楽祭","音楽祭"),("ライトアップ","ライトアップ"),("フェスタ","地域フェスタ"),("体験イベント","体験イベント"),("ガイドツアー","ガイドツアー"),("散策","まち歩き"),("クルーズ","クルーズ"),("鉄道","鉄道"),("トレイン","鉄道"),("講座","講座")]),
 ]
 VENUES = ("斎宮歴史博物館","東山動植物園","荒川豊蔵資料館","名古屋城本丸御殿","庄内緑地","蓬左文庫","なばなの里","文化のみち二葉館","文化のみち橦木館","名古屋市科学館","名古屋港","三重県総合博物館")
 SKIP = re.compile("受付終了|募集.{0,3}終了|中止|延期|審議会|委員会|職員募集|選定結果|公募型|被害|被災|感染症|調達|入札")
@@ -86,11 +87,54 @@ def parse(data, src, now):
         if "図書館" in title and "ガイドツアー" in words: subject="図書館見学"
         key=sha256(link.encode()).hexdigest()[:20]
         item=dict(id=key,sourceId=src["id"],source=src["source"],region=src["region"],pref=src["pref"],place=src["area"],
-                  topics=topics,title=venue+"　"+subject,published=dt.isoformat(timespec="minutes"),url=link)
+                  topics=topics,keywords=list(dict.fromkeys(words))[:6],title=venue+"　"+subject,published=dt.isoformat(timespec="minutes"),url=link)
         item["day"]=event_day(fields,title,dt)
         if item["day"] and item["day"]<now.date().isoformat(): continue
         if key not in found or found[key]["published"]<item["published"]: found[key]=item
     return sorted(found.values(),key=lambda x:(x["published"],x["id"]),reverse=True)[:10]
+
+WINGS = {
+    "北海道": ("北海道",), "東北": ("東北",), "関東": ("関東",),
+    "中部": ("北陸・甲信越", "東海"), "近畿": ("近畿",), "中国": ("中国",),
+    "四国": ("四国",), "九州・沖縄": ("九州", "沖縄"),
+}
+
+def wing_editions(items, previous, now):
+    """Seal each JST date once; later refreshes preserve its eight published names."""
+    result = {}
+    today = now.astimezone(JST).date()
+    old = previous.get("areaNames", {})
+    for day in (today, today + timedelta(days=1)):
+        key = day.isoformat()
+        saved = old.get(key, {}) if isinstance(old, dict) else {}
+        if isinstance(saved, dict) and all(isinstance(saved.get(w), str) and saved[w] for w in WINGS):
+            result[key] = {w: saved[w] for w in WINGS}
+            continue
+        names = {}
+        for wing, regions in WINGS.items():
+            candidates = []
+            for row in items:
+                if row["region"] not in regions:
+                    continue
+                published = parse_date(row["published"])
+                if not published or published > now or not 0 <= (day-published.astimezone(JST).date()).days <= 7:
+                    continue
+                event = row.get("day", "")
+                if event and event < key:
+                    continue
+                # Editorial estimate for conversation, independent of clicks and personal data.
+                score = 7 - (day - published.astimezone(JST).date()).days
+                score += 3 * bool(event and event <= (day+timedelta(days=7)).isoformat())
+                score += 2 * any(t in ("祭り・おでかけ", "自然・旬の味", "温泉・足湯") for t in row["topics"])
+                candidates.append((score, row["published"], row["id"], row))
+            if candidates:
+                chosen = max(candidates, key=lambda c: c[:3])[3]
+                label = " ".join(chosen["title"].split())[:30].replace("<","").replace(">","")
+                names[wing] = label+"の間"
+            else:
+                names[wing] = wing+"の地元語り"
+        result[key] = names
+    return result
 
 def assemble(sources,previous,now,loader=fetch):
     stamp=now.isoformat(timespec="minutes");rows=[];statuses=[];good=0
@@ -117,16 +161,26 @@ def assemble(sources,previous,now,loader=fetch):
     for i in items:
         if i["region"] not in regions and parse_date(i["published"]) >= now-timedelta(days=7):
             picks.append(i["id"]);regions.add(i["region"])
-    return dict(schema="zipang-news/1",updated=stamp,partial=good!=len(sources),sources=statuses,picks=picks,items=items),good
+    return dict(schema="zipang-news/1",updated=stamp,partial=good!=len(sources),sources=statuses,picks=picks,items=items,areaNames=wing_editions(items,previous,now),themeSlots=select_themes(items,previous,now,parse_date)),good
 
 def main():
     ap=argparse.ArgumentParser();ap.add_argument("--out",type=Path,default=BASE/"public/news.json");ap.add_argument("--previous",type=Path)
     args=ap.parse_args();prev=args.previous or args.out
     old=json.loads(prev.read_text(encoding="utf-8")) if prev.exists() else {}
-    data,count=assemble(json.loads((BASE/"sources.json").read_text(encoding="utf-8")),old,datetime.now(JST))
+    # Scheduled jobs may have a fresh checkout. Carry the last live edition through
+    # deployment so a second run cannot rename an already advertised wing.
+    if not args.previous and not old.get("areaNames"):
+        remote = json.loads(fetch("https://chihaya369.github.io/zipang-news/news.json"))
+        if remote.get("schema") != "zipang-news/1":
+            raise SystemExit("Previous published edition is unavailable")
+        old = remote
+    if not old.get("areaNames"):
+        old["areaNames"] = json.loads((BASE/"area-seed.json").read_text(encoding="utf-8"))
+    now=datetime.now(JST)
+    data,count=assemble(json.loads((BASE/"sources.json").read_text(encoding="utf-8")),old,now)
     if not count: raise SystemExit("All sources failed; keep the published revision.")
     args.out.parent.mkdir(parents=True,exist_ok=True)
     tmp=args.out.with_suffix(".tmp");tmp.write_text(json.dumps(data,ensure_ascii=False,separators=(",",":")),encoding="utf-8");tmp.replace(args.out)
-    print(f"{count}/{len(data['sources'])} feeds, {len(data['items'])} cards")
+    write_rss(args.out.with_name("themes.xml"),data,now)
+    print(f"{count}/{len(data['sources'])} feeds, {len(data['items'])} cards, {len(data['themeSlots'][now.strftime('%Y-%m-%dT%H')])} selected regions")
 if __name__=="__main__": main()
-
