@@ -94,5 +94,285 @@
     "area": "那覇市",
     "source": "那覇市 新着情報",
     "feed": "https://www.city.naha.okinawa.jp/news.rss"
+  },
+  {
+    "id": "pref-6",
+    "region": "東北",
+    "pref": "青森県",
+    "area": "青森県",
+    "source": "青森県公式",
+    "feed": "https://www.pref.aomori.lg.jp/rss/feed.rss"
+  },
+  {
+    "id": "pref-9",
+    "region": "東北",
+    "pref": "岩手県",
+    "area": "岩手県",
+    "source": "岩手県公式",
+    "feed": "https://www.pref.iwate.jp/news.rss"
+  },
+  {
+    "id": "pref-16",
+    "region": "東北",
+    "pref": "秋田県",
+    "area": "秋田県",
+    "source": "秋田県公式",
+    "feed": "https://www.pref.akita.lg.jp/feed/news.xml"
+  },
+  {
+    "id": "pref-19",
+    "region": "東北",
+    "pref": "山形県",
+    "area": "山形県",
+    "source": "山形県公式",
+    "feed": "https://www.pref.yamagata.jp/shinchaku/shinchaku.xml"
+  },
+  {
+    "id": "pref-26",
+    "region": "東北",
+    "pref": "福島県",
+    "area": "福島県",
+    "source": "福島県公式",
+    "feed": "https://www.pref.fukushima.lg.jp/rss/10/list1.xml"
+  },
+  {
+    "id": "pref-30",
+    "region": "関東",
+    "pref": "茨城県",
+    "area": "茨城県",
+    "source": "茨城県公式",
+    "feed": "https://www.pref.ibaraki.jp/news.xml"
+  },
+  {
+    "id": "pref-33",
+    "region": "関東",
+    "pref": "栃木県",
+    "area": "栃木県",
+    "source": "栃木県公式",
+    "feed": "https://www.pref.tochigi.lg.jp/c05/kensei/kouhou/hp/shinchaku.xml"
+  },
+  {
+    "id": "pref-36",
+    "region": "関東",
+    "pref": "群馬県",
+    "area": "群馬県",
+    "source": "群馬県公式",
+    "feed": "https://www.pref.gunma.jp/rss/10/list1.xml"
+  },
+  {
+    "id": "pref-42",
+    "region": "関東",
+    "pref": "千葉県",
+    "area": "千葉県",
+    "source": "千葉県公式",
+    "feed": "https://www.pref.chiba.lg.jp/homepage/shinchaku/shinchaku.xml"
+  },
+  {
+    "id": "pref-45",
+    "region": "関東",
+    "pref": "東京都",
+    "area": "東京都",
+    "source": "東京都公式",
+    "feed": "https://www.metro.tokyo.lg.jp/index.html/-/asset_publisher/knkg/rss"
+  },
+  {
+    "id": "pref-48",
+    "region": "関東",
+    "pref": "神奈川県",
+    "area": "神奈川県",
+    "source": "神奈川県公式",
+    "feed": "https://www.pref.kanagawa.jp/news/news.xml"
+  },
+  {
+    "id": "pref-56",
+    "region": "北陸・甲信越",
+    "pref": "富山県",
+    "area": "富山県",
+    "source": "富山県公式",
+    "feed": "https://www.pref.toyama.jp/shinchaku/shinchaku.xml"
+  },
+  {
+    "id": "pref-60",
+    "region": "北陸・甲信越",
+    "pref": "石川県",
+    "area": "石川県",
+    "source": "石川県公式",
+    "feed": "https://www.pref.ishikawa.lg.jp/shinchaku/shinchaku.xml"
+  },
+  {
+    "id": "pref-63",
+    "region": "北陸・甲信越",
+    "pref": "福井県",
+    "area": "福井県",
+    "source": "福井県公式",
+    "feed": "https://www.pref.fukui.lg.jp/news.xml"
+  },
+  {
+    "id": "pref-66",
+    "region": "北陸・甲信越",
+    "pref": "山梨県",
+    "area": "山梨県",
+    "source": "山梨県公式",
+    "feed": "https://www.pref.yamanashi.jp/shinchaku/shinchaku.xml"
+  },
+  {
+    "id": "pref-70",
+    "region": "北陸・甲信越",
+    "pref": "長野県",
+    "area": "長野県",
+    "source": "長野県公式",
+    "feed": "https://www.pref.nagano.lg.jp/chumoku/chumoku.xml"
+  },
+  {
+    "id": "pref-77",
+    "region": "東海",
+    "pref": "静岡県",
+    "area": "静岡県",
+    "source": "静岡県公式",
+    "feed": "https://www.pref.shizuoka.jp/news.rss"
+  },
+  {
+    "id": "pref-87",
+    "region": "近畿",
+    "pref": "滋賀県",
+    "area": "滋賀県",
+    "source": "滋賀県公式",
+    "feed": "https://www.pref.shiga.lg.jp/file/rss/kensei_koho_e-shinbun_oshirase_index.rss"
+  },
+  {
+    "id": "pref-90",
+    "region": "近畿",
+    "pref": "京都府",
+    "area": "京都府",
+    "source": "京都府公式",
+    "feed": "https://www.pref.kyoto.jp/info/shinchaku/shinchaku.xml"
+  },
+  {
+    "id": "pref-96",
+    "region": "近畿",
+    "pref": "兵庫県",
+    "area": "兵庫県",
+    "source": "兵庫県公式",
+    "feed": "https://web.pref.hyogo.lg.jp/topics.xml"
+  },
+  {
+    "id": "pref-100",
+    "region": "近畿",
+    "pref": "奈良県",
+    "area": "奈良県",
+    "source": "奈良県公式",
+    "feed": "https://www.pref.nara.jp/services/rdf/rss10/16303.xml"
+  },
+  {
+    "id": "pref-103",
+    "region": "近畿",
+    "pref": "和歌山県",
+    "area": "和歌山県",
+    "source": "和歌山県公式",
+    "feed": "https://www.pref.wakayama.lg.jp/whatsnew/news.xml"
+  },
+  {
+    "id": "pref-106",
+    "region": "中国",
+    "pref": "鳥取県",
+    "area": "鳥取県",
+    "source": "鳥取県公式",
+    "feed": "https://www.pref.tottori.lg.jp/services/rdf/rss10/58395.xml"
+  },
+  {
+    "id": "pref-109",
+    "region": "中国",
+    "pref": "島根県",
+    "area": "島根県",
+    "source": "島根県公式",
+    "feed": "https://www.pref.shimane.lg.jp/top_news.rdf"
+  },
+  {
+    "id": "pref-112",
+    "region": "中国",
+    "pref": "岡山県",
+    "area": "岡山県",
+    "source": "岡山県公式",
+    "feed": "https://www.pref.okayama.jp/rss/10/list1.xml"
+  },
+  {
+    "id": "pref-120",
+    "region": "中国",
+    "pref": "山口県",
+    "area": "山口県",
+    "source": "山口県公式",
+    "feed": "https://www.pref.yamaguchi.lg.jp/rss/10/list5.xml"
+  },
+  {
+    "id": "pref-123",
+    "region": "四国",
+    "pref": "徳島県",
+    "area": "徳島県",
+    "source": "徳島県公式",
+    "feed": "https://www.pref.tokushima.lg.jp/file/rss/index.rss"
+  },
+  {
+    "id": "pref-127",
+    "region": "四国",
+    "pref": "香川県",
+    "area": "香川県",
+    "source": "香川県公式",
+    "feed": "https://www.pref.kagawa.lg.jp/shinchaku.xml"
+  },
+  {
+    "id": "pref-134",
+    "region": "四国",
+    "pref": "高知県",
+    "area": "高知県",
+    "source": "高知県公式",
+    "feed": "https://www.pref.kochi.lg.jp/category/kubun/news/index.rss"
+  },
+  {
+    "id": "pref-140",
+    "region": "九州",
+    "pref": "佐賀県",
+    "area": "佐賀県",
+    "source": "佐賀県公式",
+    "feed": "https://www.pref.saga.lg.jp/new_list.xml"
+  },
+  {
+    "id": "pref-143",
+    "region": "九州",
+    "pref": "長崎県",
+    "area": "長崎県",
+    "source": "長崎県公式",
+    "feed": "https://www.pref.nagasaki.jp/feed/index.xml"
+  },
+  {
+    "id": "pref-146",
+    "region": "九州",
+    "pref": "熊本県",
+    "area": "熊本県",
+    "source": "熊本県公式",
+    "feed": "https://www.pref.kumamoto.jp/rss/10/list3.xml"
+  },
+  {
+    "id": "pref-149",
+    "region": "九州",
+    "pref": "大分県",
+    "area": "大分県",
+    "source": "大分県公式",
+    "feed": "https://www.pref.oita.jp/rss/10/list1.xml"
+  },
+  {
+    "id": "pref-152",
+    "region": "九州",
+    "pref": "宮崎県",
+    "area": "宮崎県",
+    "source": "宮崎県公式",
+    "feed": "https://www.pref.miyazaki.lg.jp/shinchaku/shincyaku.xml"
+  },
+  {
+    "id": "pref-154",
+    "region": "九州",
+    "pref": "鹿児島県",
+    "area": "鹿児島県",
+    "source": "鹿児島県公式",
+    "feed": "https://www.pref.kagoshima.jp/saishin/saishin.xml"
   }
 ]
