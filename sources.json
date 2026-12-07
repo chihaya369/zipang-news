@@ -1,5 +1,13 @@
 [
   {
+    "id": "hokkaido",
+    "region": "北海道",
+    "pref": "北海道",
+    "area": "北海道",
+    "source": "北海道庁",
+    "feed": "https://www.pref.hokkaido.lg.jp/news/rss.xml"
+  },
+  {
     "id": "mie",
     "source": "三重県 報道発表",
     "region": "東海",
