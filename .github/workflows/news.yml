@@ -5,7 +5,7 @@ on:
     - cron: '7,22,37,52 * * * *'
   push:
     branches: [main]
-    paths: ['collect.py', 'themes.py', 'sources.json', 'area-seed.json', 'test_*.py', 'daily.py', 'world_feed.py', 'bulletins.py', 'public_charts.py', 'backup.html', 'announce.py', '.github/workflows/news.yml']
+    paths: ['collect.py', 'themes.py', 'sources.json', 'area-seed.json', 'test_*.py', 'daily.py', 'world_feed.py', 'bulletins.py', 'public_charts.py', 'backup.html', 'announce.py', 'cabinet.py', '.github/workflows/news.yml']
 permissions:
   actions: read
   contents: read
@@ -39,6 +39,8 @@ jobs:
         run: python -m unittest discover -v
       - name: Collect official feeds
         run: python collect.py --previous previous.json
+      - name: Compile daily reading cabinet
+        run: python cabinet.py
       - name: Prepare optional Japanese winner audio
         continue-on-error: true
         timeout-minutes: 3
