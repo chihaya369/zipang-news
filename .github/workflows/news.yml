@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 8
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.deploy.outputs.page_url || steps.retry.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - id: site
@@ -67,5 +67,12 @@ jobs:
           done
           exit 1
       - id: deploy
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+      - name: Allow time for artifact replication
+        if: steps.deploy.outcome == 'failure'
+        run: sleep 20
+      - id: retry
+        if: steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v4
 
