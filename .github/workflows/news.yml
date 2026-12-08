@@ -47,12 +47,12 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             m
-            map-coverage.json
+            map-state.json
           sparse-checkout-cone-mode: false
       - name: Include prepared map files
         run: |
           if [ -d map-data/m ]; then cp -a map-data/m public/; fi
-          if [ -f map-data/map-coverage.json ]; then cp map-data/map-coverage.json public/; fi
+          if [ -f map-data/map-state.json ]; then python map_cache.py --coverage map-data/map-state.json public/map-coverage.json; fi
           cp map-credits.txt public/
       - uses: actions/upload-pages-artifact@v3
         with:

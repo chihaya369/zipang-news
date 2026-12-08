@@ -26,6 +26,21 @@ QUESTIONS = {"YouTubeライブ":"今ライブを見るなら、どの配信を�
              "科学・文化":"実物を見られるなら何を見たい？","スポーツ":"現地で観戦してみたい？",
              "AI・技術":"自分の生活ならどんな場面で使う？"}
 
+# An alternate conversation starter for the same shelf on the next JST day.
+ALTERNATE = {
+    "主要ニュース":"この話を地元の人に聞くなら、何を聞きたい？",
+    "音楽ランキング":"この中から温泉帰りに一曲かけるなら？",
+    "YouTubeライブ":"初めての人にこの配信の見どころを伝えるなら？",
+    "YouTubeランキング":"最近見つけた、もっと知られてほしいチャンネルは？",
+    "コミケ":"初参加の友達を案内するなら、最初にどこへ行く？",
+    "ゲーム":"友達と協力して遊んだゲームで一番覚えているのは？",
+    "VR・メタバース":"初めてVRに来た人に、どんな景色を見せたい？",
+    "経済":"最近、地元のお店で気づいた変化は？",
+    "科学・文化":"地元の博物館で企画展にしてほしいものは？",
+    "スポーツ":"地元に帰ったら、誰の試合を見に行きたい？",
+    "AI・技術":"一つだけ日々の作業を任せられるなら？",
+}
+
 def clean(value, limit):
     text = " ".join(unescape(re.sub(r"<[^>]*>", " ", value or "")).split())
     return text if len(text)<=limit else text[:limit-1]+"…"
@@ -60,8 +75,13 @@ def headlines(spec, body, now, parse_date):
         title=clean(value("title"),80)
         if not title or not safe_url(link) or not dt or not now-timedelta(days=7)<=dt<=now: continue
         section=clean(value("category"),24)
-        detail=source+"掲載　"+dt.strftime("%m/%d %H:%M JST")+"　｜　原典で詳しく読む"
-        result[link]=row(key,topic,source,link,title,dt,(section+"　｜　" if section else "")+source+"の新着",detail)
+        labels=list(dict.fromkeys(clean("".join(e.itertext()),18) for e in entry if e.tag.split("}")[-1]=="category"))
+        labels=[name for name in labels if name][:4]
+        detail=source+"掲載　"+dt.strftime("%m/%d %H:%M JST")
+        if labels: detail+="　｜　"+"・".join(labels)
+        summary=clean(value("description") or value("summary"),64)
+        if summary==title or summary.startswith("http"): summary=""
+        result[link]=row(key,topic,source,link,title,dt,summary or ((section+"　｜　" if section else "")+source+"の新着"),detail)
     return sorted(result.values(),key=lambda r:r["published"],reverse=True)[:3]
 
 def music(body, now, parse_date):
@@ -114,7 +134,10 @@ def editor(data, previous, now, loader, parse_date):
     for card in daily:
         identity=(card["url"],card["topics"][0])
         if identity in keys: continue
-        keys.add(identity);unique.append(card)
+        keys.add(identity)
+        topic=card["topics"][0]
+        card["question"]=(ALTERNATE if now.date().toordinal()%2 else QUESTIONS)[topic]
+        unique.append(card)
     featured={}
     for card in unique:
         featured.setdefault(card["topics"][0],card["id"])

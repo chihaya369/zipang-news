@@ -59,10 +59,21 @@ def main(root,limit):
             elif target.exists(): target.unlink()
             state[key]=today.isoformat()
     state_file.write_text(json.dumps(state,separators=(",",":")),encoding="utf-8")
-    ready=sum(all(k in state for k,_ in tile_paths(*town)) for town in towns)
-    print(f"Checked {len(state)}/{len(tasks)} URLs; {ready}/{len(towns)} towns processed")
-    coverage=dict(date=today.isoformat(),towns=ready,total=len(towns),tiles=len(state),targets=len(tasks))
-    (root/"map-coverage.json").write_text(json.dumps(coverage),encoding="utf-8")
+    write_coverage(state,towns,tasks,root/"map-coverage.json")
     if pending and not any(state.get(k)==today.isoformat() for k in pending):raise SystemExit("No tile responses; retain last version")
 
-if __name__=="__main__":main(Path(sys.argv[1]),int(sys.argv[2]))
+def write_coverage(state,towns,tasks,destination):
+    ready_codes=[town[0] for town in towns if all(k in state for k,_ in tile_paths(*town))]
+    ready=len(ready_codes)
+    print(f"Checked {len(state)}/{len(tasks)} URLs; {ready}/{len(towns)} towns processed")
+    coverage=dict(date=max(state.values(),default=""),towns=ready,total=len(towns),tiles=len(state),targets=len(tasks),readyCodes=ready_codes)
+    destination.write_text(json.dumps(coverage,separators=(",",":")),encoding="utf-8")
+
+if __name__=="__main__":
+    if sys.argv[1]=="--coverage":
+        state=json.loads(Path(sys.argv[2]).read_bytes())
+        towns=[line.split() for line in Path(__file__).with_name("map-points.txt").read_text().splitlines()]
+        tasks={k for town in towns for k,_ in tile_paths(*town)}
+        write_coverage(state,towns,tasks,Path(sys.argv[3]))
+    else:
+        main(Path(sys.argv[1]),int(sys.argv[2]))

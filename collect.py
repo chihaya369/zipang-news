@@ -342,9 +342,10 @@ def main():
         old["areaNames"] = json.loads((BASE/"area-seed.json").read_text(encoding="utf-8"))
     now=datetime.now(JST)
     data,count=assemble(json.loads((BASE/"sources.json").read_text(encoding="utf-8")),old,now)
-    if not count: raise SystemExit("All sources failed; keep the published revision.")
     prepare_briefs(data,old,now)
     daily_editor(data,old,now,fetch,parse_date)
+    if not count and not any(data["dailySources"].values()):
+        raise SystemExit("All news sources failed; keep the published revision.")
     args.out.parent.mkdir(parents=True,exist_ok=True)
     payload = world_payload(data)
     # Validate before changing outputs. On a failed collection keep the usable edition.
