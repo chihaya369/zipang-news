@@ -22,9 +22,11 @@ def render(folder, slot, winner):
         return
     with tempfile.TemporaryDirectory() as tmp:
         wav = Path(tmp) / "voice.wav"
-        phrase = LABELS[slot] + "。今回の第一位は、" + winner + "、です。"
-        subprocess.run(["espeak-ng", "-v", "ja", "-s", "155", "-w", str(wav), "--stdin"],
-                       input=phrase.encode(), check=True, timeout=15)
+        phrase = "第一位、" + winner + "、です。"
+        command=["open_jtalk","-x","/var/lib/mecab/dic/open-jtalk/naist-jdic","-m",
+                 "/usr/share/hts-voice/nitech-jp-atr503-m001/nitech_jp_atr503_m001.htsvoice",
+                 "-ow",str(wav),"-r","1.12"]
+        subprocess.run(command,input=(phrase+"\n").encode(),check=True,timeout=20)
         with wave.open(str(wav)) as source:
             if source.getnchannels() != 1 or source.getsampwidth() != 2:
                 raise ValueError("unexpected narrator format")
@@ -32,6 +34,7 @@ def render(folder, slot, winner):
             samples = [x[0] for x in struct.iter_unpack("<h", source.readframes(source.getnframes()))]
         length = len(samples) * RATE // rate
         if not RATE // 4 < length <= LIMIT:
+            print("Voice outside budget:",slot,length,"samples")
             return
         body = bytearray(length * 4)
         for i in range(length):
@@ -65,9 +68,9 @@ def main(folder):
         pending.append((slot,winner))
     if pending:
         import shutil
-        if not shutil.which("espeak-ng"):
+        if not shutil.which("open_jtalk"):
             subprocess.run(["sudo","apt-get","-o","Acquire::Retries=1","update","-qq"],check=True,timeout=75)
-            subprocess.run(["sudo","apt-get","install","-y","-qq","espeak-ng"],check=True,timeout=75)
+            subprocess.run(["sudo","apt-get","install","-y","-qq","open-jtalk","open-jtalk-mecab-naist-jdic","hts-voice-nitech-jp-atr503-m001"],check=True,timeout=75)
         for slot,winner in pending:
             render(folder,slot,winner)
     print("Published audio slots:", sorted(p.name for p in folder.glob("rank-*.bin")))
