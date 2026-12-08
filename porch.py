@@ -139,7 +139,7 @@ def main():
     checked=old.get("checked","")
     # DWD issues at 03, 09, 15 and 21 UTC. Allow time for publication.
     edition=(now-timedelta(minutes=90,hours=3)).timestamp()//21600
-    if not records or old.get("edition")!=edition or old.get("recipe")!=2:
+    if not records or old.get("edition")!=edition or old.get("recipe")!=3:
         try:
             raw=download(SOURCE,150_000_000)
             with zipfile.ZipFile(io.BytesIO(raw)) as archive:
@@ -148,6 +148,11 @@ def main():
             fresh=district_records(zones,issue,stations,records,now)
             if len(fresh)<len(zones)//2: raise ValueError("insufficient coverage")
             fill_daily(zones,fresh,records,now)
+            try:
+                from porch_grid import fill
+                fill(zones,fresh,now,JST)
+            except Exception as exc:
+                print("GFS supplement unavailable:",type(exc).__name__,str(exc)[:180])
             records=fresh
             checked=now.isoformat()
         except Exception as exc:
@@ -160,7 +165,7 @@ def main():
         if len(data)>8192: raise ValueError("district exceeds budget")
         (OUT/(key+".json")).write_bytes(data)
         sizes.append(len(data))
-    (OUT/"cache.json").write_bytes(encoded(dict(recipe=2,edition=edition,checked=checked,records=records)))
+    (OUT/"cache.json").write_bytes(encoded(dict(recipe=3,edition=edition,checked=checked,records=records)))
     print("PORCH areas",len(zones),"hourly",sum(bool(r.get("hours")) for r in records.values()),"regional",sum(bool(r.get("daily")) for r in records.values()),"bytes",min(sizes),max(sizes),"checked",checked)
     for key in ("240010","013020"):
         sample=records.get(key,{})
