@@ -4,7 +4,7 @@ import json
 WORLD_BYTES = 64 * 1024
 WORLD_ROWS = 96
 ROW_FIELDS = ("id", "region", "pref", "place", "topics", "title", "published",
-              "url", "day", "source", "brief", "detail", "question")
+              "url", "day", "source", "brief", "detail", "question", "rankNames")
 THEME_FIELDS = ("id", "title", "word", "source", "published", "question", "brief", "url")
 CHART_FIELDS = ("word", "movement", "sources", "title", "source", "url", "brief", "published", "question")
 

@@ -46,9 +46,11 @@ def live_chart(body,now,parse_date,make_row):
         if len(rows)==3:break
     if len(rows)<2 or any(a[1]<b[1] for a,b in zip(rows,rows[1:])):raise ValueError("live ranking changed")
     lead=rows[0][0]
-    return [make_row("live","YouTubeライブ","デジタルクリエイターズ",LIVE,"ライブ同接　1位 "+lead,stamp,
+    card=make_row("live","YouTubeライブ","デジタルクリエイターズ",LIVE,"ライブ同接　1位 "+lead,stamp,
                      "YouTube配信中・総合　"+stamp.strftime("%m/%d %H:%M JST")+" 集計",
-                     " ／ ".join(f"{i}位 {name} {count:,}人" for i,(name,count) in enumerate(rows,1)))]
+                     " ／ ".join(f"{i}位 {name} {count:,}人" for i,(name,count) in enumerate(rows,1)))
+    card["rankNames"]=[name for name,_ in rows]
+    return [card]
 
 def comiket(body,now,parse_date,make_row):
     result=[]
@@ -74,7 +76,9 @@ def channel_chart(body,now,parse_date,make_row):
         match=re.search(r"(?:^|\n)"+str(i)+r"\s*\n([^\n]+)\s*\n[\d,]+\s*\n?\+([\d,]+)",m[4])
         if not match:raise ValueError("channel ranking format")
         rows.append((match[1],int(match[2].replace(",",""))))
-    return [make_row("youtube","YouTubeランキング","デジタルクリエイターズ",LIVE,
+    card=make_row("youtube","YouTubeランキング","デジタルクリエイターズ",LIVE,
                      "登録者数の伸び　1位 "+rows[0][0],stamp,
                      "日本の登録者1万人以上のチャンネル・直近30日の増加数　"+stamp.strftime("%m/%d")+"版",
-                     " ／ ".join(f"{i}位 {name} ＋{gain:,}人" for i,(name,gain) in enumerate(rows,1)))]
+                     " ／ ".join(f"{i}位 {name} ＋{gain:,}人" for i,(name,gain) in enumerate(rows,1)))
+    card["rankNames"]=[name for name,_ in rows]
+    return [card]

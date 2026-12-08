@@ -94,8 +94,10 @@ def music(body, now, parse_date):
     url=entries[0]["id"]["label"]
     if not safe_url(url): raise ValueError("missing chart link")
     ranks=" ／ ".join(f"{i}位 {name}（{artist}）" for i,(name,artist) in enumerate(songs,1))
-    return [row("music","音楽ランキング","iTunes Store 日本",url,"日本のトップソング　1位 "+songs[0][0],stamp,
-                "日本のiTunes Store楽曲順位　"+stamp.strftime("%m/%d %H:%M JST")+"版",ranks)]
+    card=row("music","音楽ランキング","iTunes Store 日本",url,"日本のトップソング　1位 "+songs[0][0],stamp,
+                "日本のiTunes Store楽曲順位　"+stamp.strftime("%m/%d %H:%M JST")+"版",ranks)
+    card["rankNames"]=[name+"（"+artist+"）" for name,artist in songs]
+    return [card]
 
 def editor(data, previous, now, loader, parse_date):
     """Only national cards enter this pass. Local theme slots retain local stories."""

@@ -1,0 +1,33 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'"><title>ZIPANG 旅の控え</title>
+<style>*{box-sizing:border-box}body{max-width:42rem;margin:4vh auto;padding:1.6rem;background:#172c32;color:#fff4dc;font:1rem/1.65 system-ui}h1{font-family:serif;color:#efd498;border-bottom:1px solid #ba975c}label,textarea,input{display:block;width:100%;margin:.65rem 0}textarea,input,button{font:inherit;padding:.65rem;border-radius:.35rem}textarea{height:7rem}button{background:#f1d69c;color:#172c32;border:0;margin:.3rem}output{display:block;min-height:2em;color:#ffdfa3}</style>
+<h1>旅の控え</h1><p>保存するときは、ZIPANGの手元メニュー「旅の控え」から書き出した文字列を貼り付けてください。復元するときは、保存したファイルを選び、同じ合言葉を入力します。処理はこの端末内で行います。</p>
+<label>ワールドとの受け渡し<textarea id="data" spellcheck="false" autocomplete="off"></textarea></label>
+<label>合言葉（12文字以上）<input type="password" id="pw" autocomplete="off"></label>
+<button id="save">暗号化してファイルに保存</button><p>ファイルと合言葉は別々に保管してください。PCの故障に備え、ファイルのコピーを別の端末やドライブにも保管できます。</p>
+<label>復元するファイル<input id="file" type="file" accept=".zipang"></label><button id="open">復号して受け渡し欄に表示</button><button id="clear">欄を消去</button><output id="status" aria-live="polite"></output>
+<script>
+"use strict";
+const el=id=>document.getElementById(id), header=new TextEncoder().encode("ZIPANG-VAULT-1\n");
+async function keyFor(password,salt){
+ const seed=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveKey"]);
+ return crypto.subtle.deriveKey({name:"PBKDF2",hash:"SHA-256",salt,iterations:600000},seed,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
+}
+function check(text){if(text.length>52000)throw Error();const doc=JSON.parse(text);if(doc.format!=="ZIPANG/1"||!doc.values||Array.isArray(doc.values)||typeof doc.values!=="object")throw Error();return text}
+async function seal(text,password){
+ const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+ const bytes=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:header},await keyFor(password,salt),new TextEncoder().encode(check(text)));
+ return new Blob([header,salt,iv,bytes],{type:"application/octet-stream"});
+}
+async function unseal(file,password){
+ if(!file||file.size>240000||file.size<header.length+44)throw Error();
+ const raw=new Uint8Array(await file.arrayBuffer()),n=header.length;
+ if(!header.every((v,i)=>v===raw[i]))throw Error();
+ const out=await crypto.subtle.decrypt({name:"AES-GCM",iv:raw.slice(n+16,n+28),additionalData:header},await keyFor(password,raw.slice(n,n+16)),raw.slice(n+28));
+ return check(new TextDecoder("utf-8",{fatal:true}).decode(out));
+}
+function lock(v){for(const id of ["save","open","clear","pw","file","data"])el(id).disabled=v}
+el("save").onclick=async()=>{if(el("pw").value.length<12){el("status").textContent="12文字以上の合言葉を入力してください。";return}lock(true);
+ try{const blob=await seal(el("data").value,el("pw").value),url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download="ZIPANG-"+new Date().toISOString().slice(0,10)+".zipang";link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);el("data").value=el("pw").value="";el("status").textContent="暗号化しました。ダウンロードしたファイルを確認してください。"}catch{el("status").textContent="保存できません。書き出した文字列を確認してください。"}finally{lock(false)}};
+el("open").onclick=async()=>{lock(true);el("data").value="";try{el("data").value=await unseal(el("file").files[0],el("pw").value);el("pw").value="";el("status").textContent="文字列をコピーして、ZIPANGの旅の控えに貼り付けてください。"}catch{el("status").textContent="開けません。ファイルと合言葉を確認してください。"}finally{lock(false)}};
+el("clear").onclick=()=>{for(const id of ["data","pw","file"])el(id).value="";el("status").textContent="消去しました。"};
+</script></html>
