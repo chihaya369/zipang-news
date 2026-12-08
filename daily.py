@@ -140,6 +140,9 @@ def editor(data, previous, now, loader, parse_date):
         unique.append(card)
     featured={}
     for card in unique:
+        # Keep serious reports in the news index; the opening conversation can be lighter.
+        if card["sourceId"]=="general" and any(word in card["title"] for word in ("殺害","刺殺","死亡","自殺","性的暴行")):
+            continue
         featured.setdefault(card["topics"][0],card["id"])
     data["items"]+=unique
     data["picks"]+=list(featured.values())
