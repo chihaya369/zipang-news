@@ -62,3 +62,19 @@ def comiket(body,now,parse_date,make_row):
                               "準備会のお知らせ　"+stamp.strftime("%m月%d日")+"掲載",
                               "参加・受付条件や更新後の案内は準備会の原典で確認できます。"))
     return result[:2]
+
+def channel_chart(body,now,parse_date,make_row):
+    tokens="\n".join(page(body).parts)
+    m=re.search(r"チャンネルランキング\s*月間登録者数\s*(\d{4})\.(\d\d?)\.(\d\d?)\s*更新(.*?)(?:人気チャンネルランキングをもっと見る|チャンネルランキング\s*累計再生回数|$)",tokens,re.S)
+    if not m:raise ValueError("channel chart heading")
+    stamp=parse_date(f"{m[1]}-{int(m[2]):02}-{int(m[3]):02}")
+    if not stamp or not now-timedelta(days=2)<=stamp<=now:raise ValueError("old channel chart")
+    rows=[]
+    for i in range(1,4):
+        match=re.search(r"(?:^|\n)"+str(i)+r"\s*\n([^\n]+)\s*\n[\d,]+\s*\n?\+([\d,]+)",m[4])
+        if not match:raise ValueError("channel ranking format")
+        rows.append((match[1],int(match[2].replace(",",""))))
+    return [make_row("youtube","YouTubeランキング","デジタルクリエイターズ",LIVE,
+                     "登録者数の伸び　1位 "+rows[0][0],stamp,
+                     "日本の登録者1万人以上のチャンネル・直近30日の増加数　"+stamp.strftime("%m/%d")+"版",
+                     " ／ ".join(f"{i}位 {name} ＋{gain:,}人" for i,(name,gain) in enumerate(rows,1)))]

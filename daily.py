@@ -1,5 +1,5 @@
 """Build the national shelves from public publisher feeds, once on the server."""
-from public_charts import COMIKET, LIVE, comiket, live_chart
+from public_charts import COMIKET, LIVE, comiket, live_chart, channel_chart
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from hashlib import sha256
@@ -19,9 +19,7 @@ FEEDS = (
     ("ai", "AI・技術", "ITmedia AI＋", "https://rss.itmedia.co.jp/rss/2.0/aiplus.xml"),
     ("games", "ゲーム", "4Gamer", "https://www.4gamer.net/rss/index.xml"),
 )
-CHANNELS = ("UCZf__ehlCEBPop-_sldpBUQ", "UCgMPP6RRjktV7krOfyUewqw", "UCibEhpu5HP45-w7Bq1ZIulw")
 MUSIC = "https://itunes.apple.com/jp/rss/topsongs/limit=10/json"
-YT = "https://www.youtube.com/feeds/videos.xml?channel_id="
 QUESTIONS = {"YouTubeライブ":"今ライブを見るなら、どの配信を一緒に見る？","コミケ":"会場で見つけたいジャンルは？","主要ニュース":"今日初めて知ったことは？","経済":"地元でも似た変化を感じる？",
              "VR・メタバース":"友達と一緒に試してみたい？","音楽ランキング":"今日の一曲に選ぶなら？",
              "YouTubeランキング":"最近友達にすすめた動画は？","ゲーム":"一緒に遊ぶならどんな役がいい？",
@@ -79,51 +77,32 @@ def music(body, now, parse_date):
     return [row("music","音楽ランキング","iTunes Store 日本",url,"日本のトップソング　1位 "+songs[0][0],stamp,
                 "日本のiTunes Store楽曲順位　"+stamp.strftime("%m/%d %H:%M JST")+"版",ranks)]
 
-def channel_entry(channel, body, now, parse_date):
-    root=ET.fromstring(body)
-    if root.tag.split("}")[-1]!="feed" or root.findtext("{*}channelId")!=channel: raise ValueError("wrong channel")
-    options=[]
-    for e in root.findall("{*}entry"):
-        dt=parse_date(e.findtext("{*}published",""))
-        count=e.find(".//{*}statistics")
-        video=e.findtext("{*}videoId","")
-        if not dt or not now-timedelta(days=7)<=dt<=now or count is None or not re.fullmatch(r"[\w-]{11}",video): continue
-        views=count.get("views","")
-        if views.isdecimal():
-            options.append((int(views),root.findtext("{*}title",""),clean(e.findtext("{*}title",""),45),video))
-    return max(options) if options else None
-
 def editor(data, previous, now, loader, parse_date):
     """Only national cards enter this pass. Local theme slots retain local stories."""
     def load(spec):
         key=spec[0]
         try:
-            if key=="live": result=live_chart(loader(LIVE),now,parse_date,row)
+            if key=="live":
+                body=loader(LIVE)
+                result=[]
+                for read in (live_chart,channel_chart):
+                    try: result.extend(read(body,now,parse_date,row))
+                    except ValueError as error: print("YouTube section:",str(error))
+                if not result: raise ValueError("no dated rankings")
             elif key=="comiket": result=comiket(loader(COMIKET),now,parse_date,row)
             elif key=="music": result=music(loader(MUSIC),now,parse_date)
-            elif key in CHANNELS: result=channel_entry(key,loader(YT+key),now,parse_date)
             else: result=headlines(spec,loader(spec[3]),now,parse_date)
             return key,result,True
         except (OSError,ValueError,KeyError,TypeError,IndexError,ET.ParseError):
             return key,None,False
-    specs=[*FEEDS,("music",),("live",),("comiket",),*((c,) for c in CHANNELS)]
+    specs=[*FEEDS,("music",),("live",),("comiket",)]
     with ThreadPoolExecutor(max_workers=4) as pool: outcomes=list(pool.map(load,specs))
-    daily=[];channels=[];failed=[];channel_responses=0
+    daily=[];failed=[]
     for key,result,ok in outcomes:
-        if not ok: failed.append(key)
-        if key in CHANNELS:
-            if ok: channel_responses+=1
-            if result: channels.append(result)
-        elif ok: daily.extend(result)
-    if len(channels)>=2 and channel_responses==len(CHANNELS):
-        ranks=sorted(channels,key=lambda r:(-r[0],r[1]))
-        lead=ranks[0];when=now.strftime("%m/%d %H:%M JST")
-        details=" ／ ".join(f"{i}位 {name} {views:,}回" for i,(views,name,_,_) in enumerate(ranks,1))
-        daily.append(row("youtube","YouTubeランキング","YouTube公式チャンネルフィード",
-                         "https://www.youtube.com/watch?v="+lead[3],"注目YouTuber　1位 "+lead[1],now,
-                         "指定3chの各最新15本から直近7日公開の最多再生動画を比較　"+when+"取得",
-                         details+" ／ 首位動画「"+lead[2]+"」"))
-    else: failed.append("youtube")
+        if not ok:failed.append(key)
+        else:daily.extend(result)
+    if not any(card["sourceId"]=="youtube" for card in daily):failed.append("youtube")
+    if not any(card["sourceId"]=="live" for card in daily) and "live" not in failed:failed.append("live")
     # A missing source may keep its previous dated card briefly, without changing its timestamp.
     ttl=timedelta(hours=2)
     for old in previous.get("items",[]):
@@ -133,8 +112,9 @@ def editor(data, previous, now, loader, parse_date):
         if stamp and now-max_age<=stamp<=now: daily.append(old)
     keys=set();unique=[]
     for card in daily:
-        if card["url"] in keys: continue
-        keys.add(card["url"]);unique.append(card)
+        identity=(card["url"],card["topics"][0])
+        if identity in keys: continue
+        keys.add(identity);unique.append(card)
     featured={}
     for card in unique:
         featured.setdefault(card["topics"][0],card["id"])

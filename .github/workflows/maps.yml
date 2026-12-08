@@ -1,0 +1,37 @@
+name: ZIPANG hazard tile preparation
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['map_cache.py', 'map-points.txt', '.github/workflows/maps.yml']
+  schedule:
+    - cron: '31 */3 * * *'
+permissions:
+  contents: write
+concurrency:
+  group: zipang-map-preparation
+  cancel-in-progress: false
+jobs:
+  tiles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 58
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: map-cache
+          path: cache-site
+      - name: Prepare map layers in resumable batches
+        run: |
+          git -C cache-site config user.name "github-actions[bot]"
+          git -C cache-site config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for batch in $(seq 1 24); do
+            python map_cache.py cache-site 480
+            git -C cache-site add -- map-state.json map-coverage.json
+            if [ -d cache-site/m ]; then git -C cache-site add -- m; fi
+            if git -C cache-site diff --cached --quiet; then break; fi
+            git -C cache-site commit -m "Refresh ZIPANG hazard tiles"
+            git -C cache-site push origin HEAD:refs/heads/map-cache
+          done

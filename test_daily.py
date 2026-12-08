@@ -3,7 +3,7 @@ from unittest import TestCase
 import json
 from collect import JST, parse_date
 from public_charts import LIVE, COMIKET
-from daily import CHANNELS, FEEDS, MUSIC, YT, editor
+from daily import FEEDS, MUSIC, editor
 from bulletins import read_section, bulletin_edition
 from world_feed import world_payload, WORLD_BYTES
 
@@ -13,21 +13,18 @@ class DailyTests(TestCase):
         stamp=now.isoformat()
         def fixture(url):
             if url==LIVE:
-                return "<h4>ライブ配信ランキング リアルタイム・同時接続・総合</h4>2026.12.08 11:59 更新 <b>LIVE1位</b><p>動画A</p><p>投稿者A</p>12,000人同時視聴者 <b>LIVE2位</b><p>動画B</p><p>投稿者B</p>11,000人同時視聴者"
+                return "<h4>ライブ配信ランキング リアルタイム・同時接続・総合</h4>2026.12.08 11:59 更新 <b>LIVE1位</b><p>動画A</p><p>投稿者A</p>12,000人同時視聴者 <b>LIVE2位</b><p>動画B</p><p>投稿者B</p>11,000人同時視聴者 <h4>チャンネルランキング月間登録者数</h4>2026.12.08 更新 <b>1</b><span>投稿者2</span><i>100</i><i>+12</i><b>2</b><span>二位</span><i>99</i><i>+8</i><b>3</b><span>三位</span><i>98</i><i>+7</i>"
             if url==COMIKET:return '<a href="/info/a">2026.12.08　参加案内</a>'
             if url==MUSIC:
                 e={"im:name":{"label":"題名"},"im:artist":{"label":"作曲者"},"id":{"label":"https://example.org/song"}}
                 return json.dumps({"feed":{"updated":{"label":stamp},"entry":[e]}})
-            if url.startswith(YT):
-                c=url.split("=")[-1];n=CHANNELS.index(c)
-                return f'<feed><channelId>{c}</channelId><title>投稿者{n}</title><entry><published>{stamp}</published><videoId>abcdefghi0{n}</videoId><title>動画</title><statistics views="{10+n}"/></entry></feed>'
             return f'<rss><channel><item><title>新しい発表</title><link>{url}/notice</link><pubDate>{stamp}</pubDate></item></channel></rss>'
         base=lambda:dict(items=[],picks=[],partial=False)
         data=base();editor(data,{},now,fixture,parse_date)
         self.assertFalse(data["partial"])
         self.assertEqual(len(data["picks"]),len(FEEDS)+4)
         yt=next(r for r in data["items"] if r["sourceId"]=="youtube")
-        self.assertIn("投稿者2",yt["title"]);self.assertIn("12回",yt["detail"])
+        self.assertIn("投稿者2",yt["title"]);self.assertIn("12人",yt["detail"])
         self.assertLessEqual(len(world_payload(data)),WORLD_BYTES)
         def offline(_):raise OSError()
         later=base();editor(later,data,now+timedelta(days=2),offline,parse_date)
