@@ -2,6 +2,7 @@ from datetime import datetime, timedelta
 from unittest import TestCase
 import json
 from collect import JST, parse_date
+from public_charts import LIVE, COMIKET
 from daily import CHANNELS, FEEDS, MUSIC, YT, editor
 from bulletins import read_section, bulletin_edition
 from world_feed import world_payload, WORLD_BYTES
@@ -11,6 +12,9 @@ class DailyTests(TestCase):
         now=datetime(2026,12,8,12,tzinfo=JST)
         stamp=now.isoformat()
         def fixture(url):
+            if url==LIVE:
+                return "<h4>ライブ配信ランキング リアルタイム・同時接続・総合</h4>2026.12.08 11:59 更新 <b>LIVE1位</b><p>動画A</p><p>投稿者A</p>12,000人同時視聴者 <b>LIVE2位</b><p>動画B</p><p>投稿者B</p>11,000人同時視聴者"
+            if url==COMIKET:return '<a href="/info/a">2026.12.08　参加案内</a>'
             if url==MUSIC:
                 e={"im:name":{"label":"題名"},"im:artist":{"label":"作曲者"},"id":{"label":"https://example.org/song"}}
                 return json.dumps({"feed":{"updated":{"label":stamp},"entry":[e]}})
@@ -21,7 +25,7 @@ class DailyTests(TestCase):
         base=lambda:dict(items=[],picks=[],partial=False)
         data=base();editor(data,{},now,fixture,parse_date)
         self.assertFalse(data["partial"])
-        self.assertEqual(len(data["picks"]),len(FEEDS)+2)
+        self.assertEqual(len(data["picks"]),len(FEEDS)+4)
         yt=next(r for r in data["items"] if r["sourceId"]=="youtube")
         self.assertIn("投稿者2",yt["title"]);self.assertIn("12回",yt["detail"])
         self.assertLessEqual(len(world_payload(data)),WORLD_BYTES)

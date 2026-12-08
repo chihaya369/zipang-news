@@ -1,4 +1,5 @@
 """Build the national shelves from public publisher feeds, once on the server."""
+from public_charts import COMIKET, LIVE, comiket, live_chart
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from hashlib import sha256
@@ -21,7 +22,7 @@ FEEDS = (
 CHANNELS = ("UCZf__ehlCEBPop-_sldpBUQ", "UCgMPP6RRjktV7krOfyUewqw", "UCibEhpu5HP45-w7Bq1ZIulw")
 MUSIC = "https://itunes.apple.com/jp/rss/topsongs/limit=10/json"
 YT = "https://www.youtube.com/feeds/videos.xml?channel_id="
-QUESTIONS = {"主要ニュース":"今日初めて知ったことは？","経済":"地元でも似た変化を感じる？",
+QUESTIONS = {"YouTubeライブ":"今ライブを見るなら、どの配信を一緒に見る？","コミケ":"会場で見つけたいジャンルは？","主要ニュース":"今日初めて知ったことは？","経済":"地元でも似た変化を感じる？",
              "VR・メタバース":"友達と一緒に試してみたい？","音楽ランキング":"今日の一曲に選ぶなら？",
              "YouTubeランキング":"最近友達にすすめた動画は？","ゲーム":"一緒に遊ぶならどんな役がいい？",
              "科学・文化":"実物を見られるなら何を見たい？","スポーツ":"現地で観戦してみたい？",
@@ -97,13 +98,15 @@ def editor(data, previous, now, loader, parse_date):
     def load(spec):
         key=spec[0]
         try:
-            if key=="music": result=music(loader(MUSIC),now,parse_date)
+            if key=="live": result=live_chart(loader(LIVE),now,parse_date,row)
+            elif key=="comiket": result=comiket(loader(COMIKET),now,parse_date,row)
+            elif key=="music": result=music(loader(MUSIC),now,parse_date)
             elif key in CHANNELS: result=channel_entry(key,loader(YT+key),now,parse_date)
             else: result=headlines(spec,loader(spec[3]),now,parse_date)
             return key,result,True
         except (OSError,ValueError,KeyError,TypeError,IndexError,ET.ParseError):
             return key,None,False
-    specs=[*FEEDS,("music",),*((c,) for c in CHANNELS)]
+    specs=[*FEEDS,("music",),("live",),("comiket",),*((c,) for c in CHANNELS)]
     with ThreadPoolExecutor(max_workers=4) as pool: outcomes=list(pool.map(load,specs))
     daily=[];channels=[];failed=[];channel_responses=0
     for key,result,ok in outcomes:
@@ -126,7 +129,8 @@ def editor(data, previous, now, loader, parse_date):
     for old in previous.get("items",[]):
         if old.get("sourceId") not in failed: continue
         stamp=parse_date(old.get("published",""))
-        if stamp and now-ttl<=stamp<=now: daily.append(old)
+        max_age=timedelta(minutes=45) if old.get("sourceId")=="live" else ttl
+        if stamp and now-max_age<=stamp<=now: daily.append(old)
     keys=set();unique=[]
     for card in daily:
         if card["url"] in keys: continue
