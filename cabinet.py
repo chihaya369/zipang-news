@@ -27,16 +27,27 @@ def art(day):
     # Search terms are sent through the public collection API. Never infer a work's origin from its title.
     args={"query":{"bool":{"filter":[{"term":{"place_of_origin.keyword":"Japan"}},{"term":{"is_public_domain":True}}]}},
           "sort":[{"id":"asc"}],"limit":80,"fields":["id","title","date_display","artist_title","medium_display","place_of_origin","artwork_type_title"]}
-    result=fetch("https://api.artic.edu/api/v1/artworks/search?"+urlencode({"params":json.dumps(args)}))
-    rows=[r for r in result["data"] if r.get("place_of_origin")=="Japan" and r.get("title") and r.get("id")]
-    if not rows:raise ValueError("no Japanese collection records")
-    start=day.toordinal()*3%len(rows)
+    def collect(kind):
+        spec=dict(args)
+        spec["query"]={"bool":{"filter":args["query"]["bool"]["filter"],"must":[{"match":{"artwork_type_title":kind}}]}}
+        result=fetch("https://api.artic.edu/api/v1/artworks/search?"+urlencode({"params":json.dumps(spec)}))
+        return [r for r in result["data"] if r.get("place_of_origin")=="Japan" and r.get("title") and r.get("id")]
+    shelves=[("Print","版画","刷りの色を一色だけ残せるなら、どの色を選ぶ？"),
+             ("Painting","絵画","この絵の中に入れるなら、どの季節に訪れたい？"),
+             ("Textile","染織","この模様を今の暮らしで使うなら、何に仕立てたい？")]
     out=[]
-    for i in range(min(3,len(rows))):
-        r=rows[(start+i)%len(rows)]
+    for kind,jp,ask in shelves:
+        rows=collect(kind)
+        if not rows:continue
+        r=rows[day.toordinal()%len(rows)]
         facts=[label+"　"+str(r[k]) for label,k in (("作者","artist_title"),("年代","date_display"),("素材・技法","medium_display")) if r.get(k)]
-        out.append(card("art-"+str(r["id"]),"海を渡った日本美術",r["title"],"日本で作られ、現在シカゴ美術館が収蔵。\n"+"\n".join(facts),
-                        "この作品を海外の友達に紹介するなら、どこに注目する？","シカゴ美術館・所蔵記録　"+str(day),"https://www.artic.edu/artworks/"+str(r["id"])))
+        title=r["title"]
+        for roman,name in (("Kakegawa,","掛川"),("Fukoroi,","袋井"),("Mitsuke,","見附")):
+            if title.startswith(roman) and "Stations of the Tokaido" in title:title="東海道五十三次・"+name
+        out.append(card("art-"+str(r["id"]),"海を渡った日本美術",jp+"　"+title,
+                        "シカゴ美術館の日本コレクション。\n"+"\n".join(facts),ask,
+                        "シカゴ美術館・所蔵記録　"+str(day),"https://www.artic.edu/artworks/"+str(r["id"])))
+    if not out:raise ValueError("no Japanese collection records")
     return out
 
 def bird(day):
@@ -44,14 +55,17 @@ def bird(day):
     for i in range(2):
         name,sci=BIRDS[(day.toordinal()+i*3)%len(BIRDS)]
         year=f"{day.year-5},{day.year-1}"
-        params=dict(country="JP",scientificName=sci,year=year,occurrenceStatus="PRESENT")
+        match=fetch("https://api.gbif.org/v1/species/match?"+urlencode({"name":sci,"strict":"true"}))
+        key=match.get("acceptedUsageKey") or match.get("usageKey")
+        if not key or match.get("matchType")!="EXACT":continue
+        params=dict(country="JP",taxonKey=key,year=year,occurrenceStatus="PRESENT")
         data=fetch("https://api.gbif.org/v1/occurrence/search?"+urlencode(dict(params,limit=0,facet="month",facetLimit=12)))
         counts=[(int(v["name"]),int(v["count"])) for f in data["facets"] if f["field"].upper()=="MONTH" for v in f["counts"] if v["name"].isdigit()]
         if not counts or not sum(n for m,n in counts):continue
         month,n=max(counts,key=lambda x:(x[1],-x[0]))
         out.append(card("bird-"+sci.replace(" ","-"),"生きものの観察暦",name+"の記録は何月に多い？",
                         f"日本の公開記録を月別に集計。{day.year-5}〜{day.year-1}年で月が判明している資料では、最多は{month}月（{n:,}件）。観察者や投稿時期の偏りを含みます。個体数の推定ではありません。\n学名　{sci}",
-                        "地元でこの鳥を見かけるのは、どんな場所、どんな季節？","GBIF・国内の出現記録　"+str(day),"https://www.gbif.org/occurrence/search?"+urlencode(dict(country="JP",scientific_name=sci,year=year))))
+                        "地元でこの鳥を見かけるのは、どんな場所、どんな季節？","GBIF・国内の出現記録　"+str(day),"https://www.gbif.org/occurrence/search?"+urlencode(dict(country="JP",taxon_key=key,year=year,occurrence_status="present"))))
     if not out:raise ValueError("empty month facets")
     return out
 
@@ -75,7 +89,7 @@ def main():
     try:old=fetch(SITE)
     except Exception as exc:print("Previous cabinet unavailable:",type(exc).__name__)
     path=Path("public/cabinet.json");path.parent.mkdir(exist_ok=True)
-    if old.get("schema")==1 and old.get("day")==str(day) and (not old.get("missing") or old.get("retry")==now.hour//3):
+    if old.get("recipe")==2 and old.get("schema")==1 and old.get("day")==str(day) and (not old.get("missing") or old.get("retry")==now.hour//3):
         data=old
     else:
         cards=[];missing=[]
@@ -86,7 +100,7 @@ def main():
                 except Exception as exc:
                     print(section,type(exc).__name__,str(exc)[:160]);missing.append(section)
                     cards += [r for r in old.get("cards",[]) if r.get("section")==section]
-        data=dict(schema=1,day=str(day),retry=now.hour//3,missing=missing,cards=cards)
+        data=dict(schema=1,recipe=2,day=str(day),retry=now.hour//3,missing=missing,cards=cards)
     raw=json.dumps(data,ensure_ascii=False,separators=(",",":")).encode()
     if len(raw)>16384 or not data["cards"]:raise ValueError("invalid cabinet")
     path.write_bytes(raw)
