@@ -1,17 +1,24 @@
 """Build a compact, attributed event index from municipal RSS/Atom feeds."""
 import argparse
-from themes import select_themes, write_rss
+from urllib.error import HTTPError
+from bulletins import bulletin_edition
+from daily import editor as daily_editor
+from world_feed import encoded, world_payload
+from themes import national_charts, select_themes, write_rss
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from hashlib import sha256
+from html import unescape
+from html.parser import HTMLParser
+from http.client import HTTPException
 import json
 from pathlib import Path
 import re
 import sys
 import unicodedata
 from urllib.parse import urldefrag, urljoin, urlsplit
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 import xml.etree.ElementTree as ET
 
 JST = timezone(timedelta(hours=9))
@@ -43,6 +50,152 @@ def parse_date(raw):
 
 def tag(e): return e.tag.rsplit("}",1)[-1]
 
+def plain(value):
+    return " ".join(re.sub(r"<[^>]*>", " ", unescape(value)).split())
+
+def event_name(title):
+    match = re.search(r"「([^「」]{2,20})」", title)
+    if match and re.search("開催|開幕|開展|上映|出展|展示|フェス|まつり|祭典", title):
+        return match[1]
+    return ""
+
+def background(entry, title):
+    # Keep the official notice's headline and explicitly labelled venue. Do not
+    # infer a location or treat the publication date as the event date.
+    headline = plain(title)
+    description = next((plain(" ".join(e.itertext())) for e in entry
+                        if tag(e) in ("description", "summary", "content") and e.text), "")
+    venue = re.search(r"(?:会場|開催場所)\s*[：:]\s*([^。；;｜|【】]{2,36}?)(?=\s(?:日時|期間|料金|主催|対象|定員|申込)|[。；;｜|【】]|$)", description)
+    parts = [headline[:67] + "…" if len(headline) > 68 else headline]
+    if venue and venue[1].strip() not in headline:
+        parts.append("会場 " + venue[1].strip())
+    return " ／ ".join(parts)
+
+class SameHostRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if urlsplit(newurl).hostname != urlsplit(req.full_url).hostname:
+            return None
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+class EventFacts(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.block = None
+        self.facts = []
+        self.cell = None
+        self.parts = []
+        self.label = ""
+        self.labels = {}
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "script" and dict(attrs).get("type", "").lower() == "application/ld+json":
+            self.block = []
+        if tag in ("dt","th","dd","td"):
+            self.cell = tag
+            self.parts = []
+        elif tag == "tr":
+            self.label = ""
+
+    def handle_data(self, data):
+        if self.block is not None:
+            self.block.append(data)
+        elif self.cell:
+            self.parts.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == self.cell:
+            value = plain("".join(self.parts)).strip("：: ")
+            if tag in ("th","dt"):
+                self.label = {"開催場所":"会場","会場":"会場","参加費":"参加費","入場料":"入場料",
+                              "開催日時":"日時","開催日":"開催日"}.get(value,"")
+            elif self.label:
+                if 0 < len(value) <= 44:
+                    self.labels.setdefault(self.label,set()).add(value)
+                self.label = ""
+            self.cell = None
+        if tag != "script" or self.block is None:
+            return
+        payload = "".join(self.block)
+        self.block = None
+        try:
+            nodes = [json.loads(payload)]
+        except ValueError:
+            return
+        while nodes:
+            node = nodes.pop()
+            if isinstance(node, list):
+                nodes.extend(node)
+            elif isinstance(node, dict):
+                nodes.append(node.get("@graph"))
+                if node.get("@type") == "Event":
+                    self.facts.append(node)
+
+def article_detail(url):
+    if urlsplit(url).scheme not in ("http", "https"):
+        return ""
+    request = Request(url, headers={"User-Agent":"ZIPANG local news index/1.0"})
+    with build_opener(SameHostRedirect()).open(request, timeout=5) as resp:
+        if resp.headers.get_content_type() != "text/html":
+            return ""
+        body = resp.read(256_000)
+        charset = resp.headers.get_content_charset()
+        if not charset:
+            encoding = re.search(br'charset=["\x27 ]*([\w-]+)', body[:4096], re.I)
+            charset = encoding[1].decode("ascii") if encoding else "utf-8"
+        parser = EventFacts()
+        parser.feed(body.decode(charset, errors="replace"))
+    # A multiple-event listing cannot be matched to a single notice reliably.
+    if len(parser.facts) > 1:
+        return ""
+    event = parser.facts[0] if parser.facts else {}
+    if "EventCancelled" in str(event.get("eventStatus", "")):
+        return "公式ページに中止の記載あり"
+    facts = []
+    start = event.get("startDate", "")
+    if isinstance(start,str) and re.fullmatch(r"\d{4}-\d\d-\d\d(?:T[\d:+.Z-]+)?",start):
+        when = parse_date(start)
+        if when:
+            facts.append("開催 " + when.strftime("%m/%d" if "T" not in start else "%m/%d %H:%M"))
+    place = event.get("location")
+    if isinstance(place, dict) and isinstance(place.get("name"), str):
+        facts.append("会場 " + plain(place["name"])[:28])
+    for label, values in parser.labels.items():
+        if len(values)==1 and not any(f.startswith(label+" ") for f in facts):
+            facts.append(label+" "+next(iter(values)))
+    return " ／ ".join(facts[:3])
+
+def prepare_briefs(data, previous, now, loader=article_detail):
+    cards = [c for edition in data["themeSlots"].values() for c in edition.values()]
+    cards.extend(c for chart in data["nationalCharts"].values() for c in chart)
+    rows = {r["url"]: r for r in data["items"]}
+    old = {r["url"]: r for r in previous.get("items", [])}
+    pending = []
+    for url in dict.fromkeys(c["url"] for c in cards):
+        if url not in rows:
+            continue
+        row = rows[url]
+        cached = old.get(url, {})
+        stamp = parse_date(cached.get("detailChecked",""))
+        if stamp and now-timedelta(hours=6) < stamp <= now and cached.get("published") == row["published"]:
+            row.update(detail=cached.get("detail",""), detailChecked=cached["detailChecked"])
+        else:
+            pending.append(row)
+    def load(row):
+        try:
+            return loader(row["url"])
+        except (OSError, ValueError, LookupError, HTTPException):
+            return None
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for row, detail in zip(pending, pool.map(load, pending)):
+            if detail is not None:
+                row.update(detail=detail, detailChecked=now.isoformat(timespec="minutes"))
+    for card in cards:
+        row = rows.get(card["url"])
+        if row:
+            card["brief"] = row.get("brief", card.get("brief",row["title"]))
+            if row.get("detail"):
+                card["brief"] += " ／ " + row["detail"]
+
 def event_day(fields,title,published):
     for key in ("startDate","start","dtstart"):
         value=parse_date(fields.get(key,""))
@@ -72,6 +225,10 @@ def parse(data, src, now):
         for topic,rules in RULES:
             matches=list(dict.fromkeys(label for needle,label in rules if needle in title))
             if matches: topics.append(topic);words.extend(matches)
+        name = event_name(plain(title))
+        if name:
+            words.insert(0, name)
+            if not topics: topics.append("祭り・おでかけ")
         if not topics: continue
         dt=parse_date(fields.get("pubDate") or fields.get("date") or fields.get("published") or fields.get("updated") or "")
         if not dt or not now-timedelta(days=45)<=dt<=now: continue
@@ -89,6 +246,7 @@ def parse(data, src, now):
         item=dict(id=key,sourceId=src["id"],source=src["source"],region=src["region"],pref=src["pref"],place=src["area"],
                   topics=topics,keywords=list(dict.fromkeys(words))[:6],title=venue+"　"+subject,published=dt.isoformat(timespec="minutes"),url=link)
         item["day"]=event_day(fields,title,dt)
+        item["brief"]=background(entry,title)
         if item["day"] and item["day"]<now.date().isoformat(): continue
         if key not in found or found[key]["published"]<item["published"]: found[key]=item
     return sorted(found.values(),key=lambda x:(x["published"],x["id"]),reverse=True)[:10]
@@ -161,26 +319,44 @@ def assemble(sources,previous,now,loader=fetch):
     for i in items:
         if i["region"] not in regions and parse_date(i["published"]) >= now-timedelta(days=7):
             picks.append(i["id"]);regions.add(i["region"])
-    return dict(schema="zipang-news/1",updated=stamp,partial=good!=len(sources),sources=statuses,picks=picks,items=items,areaNames=wing_editions(items,previous,now),themeSlots=select_themes(items,previous,now,parse_date)),good
+    return dict(schema="zipang-news/1",updated=stamp,partial=good!=len(sources),sources=statuses,picks=picks,items=items,areaNames=wing_editions(items,previous,now),themeSlots=select_themes(items,previous,now,parse_date),nationalCharts=national_charts(items,previous,now,parse_date)),good
 
 def main():
     ap=argparse.ArgumentParser();ap.add_argument("--out",type=Path,default=BASE/"public/news.json");ap.add_argument("--previous",type=Path)
-    args=ap.parse_args();prev=args.previous or args.out
-    old=json.loads(prev.read_text(encoding="utf-8")) if prev.exists() else {}
-    # Scheduled jobs may have a fresh checkout. Carry the last live edition through
-    # deployment so a second run cannot rename an already advertised wing.
-    if not args.previous and not old.get("areaNames"):
-        remote = json.loads(fetch("https://chihaya369.github.io/zipang-news/news.json"))
-        if remote.get("schema") != "zipang-news/1":
-            raise SystemExit("Previous published edition is unavailable")
-        old = remote
+    args=ap.parse_args()
+    state_path = args.out.with_name(args.out.stem + "-state.json")
+    prev = args.previous or (state_path if state_path.exists() else args.out)
+    old = json.loads(prev.read_text(encoding="utf-8")) if prev.exists() else {}
+    if (old and "sources" not in old) or (not args.previous and not old.get("areaNames")):
+        # Fresh checkout, or first deployment migrating from a full news.json.
+        base = "https://chihaya369.github.io/zipang-news/"
+        try:
+            old = json.loads(fetch(base + "news-state.json"))
+        except HTTPError as error:
+            if error.code != 404:
+                raise
+            old = json.loads(fetch(base + "news.json"))
+    if old and (old.get("schema") != "zipang-news/1" or "sources" not in old):
+        raise SystemExit("Previous full collector state required; use --previous with news-state.json")
     if not old.get("areaNames"):
         old["areaNames"] = json.loads((BASE/"area-seed.json").read_text(encoding="utf-8"))
     now=datetime.now(JST)
     data,count=assemble(json.loads((BASE/"sources.json").read_text(encoding="utf-8")),old,now)
     if not count: raise SystemExit("All sources failed; keep the published revision.")
+    prepare_briefs(data,old,now)
+    daily_editor(data,old,now,fetch,parse_date)
     args.out.parent.mkdir(parents=True,exist_ok=True)
-    tmp=args.out.with_suffix(".tmp");tmp.write_text(json.dumps(data,ensure_ascii=False,separators=(",",":")),encoding="utf-8");tmp.replace(args.out)
-    write_rss(args.out.with_name("themes.xml"),data,now)
+    payload = world_payload(data)
+    # Validate before changing outputs. On a failed collection keep the usable edition.
+    write_rss(args.out.with_name("themes.xml"), data, now)
+    bulletin=bulletin_edition(now,fetch,old.get("bulletins",{}))
+    data["bulletins"]=bulletin
+    bulletin_path=args.out.with_name("bulletins.json")
+    for path, content in ((state_path, encoded(data)), (bulletin_path, encoded(bulletin)), (args.out, payload)):
+        tmp = path.with_suffix(".tmp")
+        tmp.write_bytes(content)
+        tmp.replace(path)
+    print(f"World JSON: {len(payload)} bytes, collector state: {state_path.name}")
     print(f"{count}/{len(data['sources'])} feeds, {len(data['items'])} cards, {len(data['themeSlots'][now.strftime('%Y-%m-%dT%H')])} selected regions")
 if __name__=="__main__": main()
+

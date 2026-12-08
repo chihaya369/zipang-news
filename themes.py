@@ -25,6 +25,55 @@ QUESTIONS = {
 }
 BROAD = {"講座","収穫","散策","企画展示","催し","作品展示","特別展示","体験イベント"}
 
+def national_charts(rows, previous, now, parse_date):
+    charts = {}
+    saved = previous.get("nationalCharts", {})
+    hour = now.replace(minute=0, second=0, microsecond=0)
+    for start in (hour, hour + timedelta(hours=1)):
+        key = start.strftime("%Y-%m-%dT%H")
+        if isinstance(saved.get(key), list):
+            charts[key] = saved[key]
+            continue
+        groups = defaultdict(dict)
+        for row in rows:
+            published = parse_date(row["published"])
+            if not published or not start-timedelta(days=7) <= published <= now:
+                continue
+            if row.get("day") and row["day"] < start.date().isoformat():
+                continue
+            for word in set(row.get("keywords", [])) - BROAD:
+                groups[word][row["id"]] = (published, row)
+        ranked = []
+        for word, stories in groups.items():
+            # Each publisher gets one vote weighted by its freshest mention.
+            by_source = {}
+            regions = set()
+            for published, row in stories.values():
+                age = max(0, (start - published).total_seconds()/3600)
+                weight = 2 ** (-age/48)
+                source = row["sourceId"]
+                by_source[source] = max(weight, by_source.get(source, 0))
+                regions.add(row["region"])
+            published, lead = max(stories.values(), key=lambda pair: (pair[0], pair[1]["id"]))
+            score = sum(by_source[k] for k in sorted(by_source))
+            card = dict(word=word, regions=len(regions), sources=len(by_source), articles=len(stories),
+                        title=lead["title"], source=lead["source"], url=lead["url"],
+                        brief=lead.get("brief", lead["title"]), published=lead["published"],
+                        question=QUESTIONS.get(word, PROMPTS[lead["topics"][0]]))
+            ranked.append((score, published, word, card))
+        ranked.sort(key=lambda v: (-v[0], -v[1].timestamp(), v[2]))
+        earlier = (start-timedelta(hours=1)).strftime("%Y-%m-%dT%H")
+        prior = charts.get(earlier, saved.get(earlier, []))
+        positions = {card["word"]: i for i,card in enumerate(prior, 1)}
+        chart = []
+        for i, (_, _, word, card) in enumerate(ranked[:10], 1):
+            change = positions.get(word, i) - i
+            card["movement"] = ("初" if prior else "—") if word not in positions else (
+                "▲" + str(change) if change > 0 else "▼" + str(-change) if change < 0 else "—")
+            chart.append(card)
+        charts[key] = chart
+    return charts
+
 def select_themes(rows, previous, now, parse_date):
     # Stage the next hour so clients polling at different times can switch at the hour.
     editions = {}
@@ -55,7 +104,7 @@ def select_themes(rows, previous, now, parse_date):
             word,row,_=max(options,key=rank)
             prompt=QUESTIONS.get(word,PROMPTS[row["topics"][0]])
             chosen[region]={k:row[k] for k in ("id","title","source","published","url")}
-            chosen[region].update(word=word,question=prompt)
+            chosen[region].update(word=word,question=prompt,brief=row.get("brief",row["title"]))
         editions[key]=chosen
     return editions
 
@@ -71,9 +120,18 @@ def write_rss(path,data,now):
     for area,topic in sorted(data["themeSlots"][now.strftime("%Y-%m-%dT%H")].items()):
         node=ET.SubElement(channel,"item")
         field(node,"title",area+"｜"+topic["title"])
-        field(node,"description",topic["question"]+"　出典："+topic["source"])
+        field(node,"description",topic.get("brief",topic["title"])+"　"+topic["question"]+"　出典："+topic["source"])
         field(node,"category",topic["word"])
         field(node,"link",topic["url"])
         ET.SubElement(node,"guid",isPermaLink="false").text=area+"/"+topic["id"]+"/"+topic["word"]
+    hour = now.strftime("%Y-%m-%dT%H")
+    for rank, card in enumerate(data.get("nationalCharts", {}).get(hour, []), 1):
+        node = ET.SubElement(channel, "item")
+        field(node, "title", f"全国 {rank}位｜{card['word']}")
+        field(node, "description", f"{card['sources']}発信元・{card['articles']}件。{card['brief']}　{card['question']}　出典：{card['source']}")
+        field(node, "category", "自治体RSSトップテン")
+        field(node, "link", card["url"])
+        ET.SubElement(node,"guid",isPermaLink="false").text=f"national/{hour}/{rank}/{card['word']}"
     root=ET.Element("rss",version="2.0");root.append(channel)
     temp=path.with_suffix(".tmp");ET.ElementTree(root).write(temp,encoding="utf-8",xml_declaration=True);temp.replace(path)
+
